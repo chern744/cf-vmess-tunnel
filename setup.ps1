@@ -18,6 +18,17 @@ function Get-LatestXrayUrl {
     return @{ Url = $asset.browser_download_url; Tag = $rel.tag_name }
 }
 
+# curl.exe ships with Windows 10 1803+ and is much faster than Invoke-WebRequest;
+# fall back to the cmdlet if it is somehow missing.
+function Get-File($url, $outFile) {
+    if (Get-Command curl.exe -ErrorAction SilentlyContinue) {
+        & curl.exe -fsSL --retry 3 -o $outFile $url
+        if ($LASTEXITCODE -ne 0) { throw "curl failed ($LASTEXITCODE) downloading $url" }
+    } else {
+        Invoke-WebRequest -Uri $url -OutFile $outFile -UseBasicParsing
+    }
+}
+
 # --- Xray-core ---
 if (Test-Path (Join-Path $root 'xray\xray.exe')) {
     Write-Host 'Xray already present - skipping.'
@@ -25,7 +36,7 @@ if (Test-Path (Join-Path $root 'xray\xray.exe')) {
     $x = Get-LatestXrayUrl
     Write-Host "Downloading Xray-core $($x.Tag)..."
     $zip = Join-Path $root 'xray.zip'
-    Invoke-WebRequest -Uri $x.Url -OutFile $zip -UseBasicParsing
+    Get-File $x.Url $zip
     Expand-Archive -Path $zip -DestinationPath (Join-Path $root 'xray') -Force
     Remove-Item $zip
     Write-Host 'Xray-core ready.' -ForegroundColor Green
@@ -36,8 +47,7 @@ if (Test-Path (Join-Path $root 'cloudflared.exe')) {
     Write-Host 'cloudflared already present - skipping.'
 } else {
     Write-Host 'Downloading cloudflared...'
-    Invoke-WebRequest -Uri 'https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe' `
-        -OutFile (Join-Path $root 'cloudflared.exe') -UseBasicParsing
+    Get-File 'https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe' (Join-Path $root 'cloudflared.exe')
     Write-Host 'cloudflared ready.' -ForegroundColor Green
 }
 

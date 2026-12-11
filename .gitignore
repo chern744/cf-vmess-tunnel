@@ -6,7 +6,12 @@ test-client-bad.json
 
 # Logs
 logs-*.txt
+*.log
 /NONE
+/run/
+/.test/
+/.test-run.sh
+/.test-run.out
 
 # Downloaded binaries (run setup.ps1)
 xray/
