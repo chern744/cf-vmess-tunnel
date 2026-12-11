@@ -1,0 +1,15 @@
+# Local secrets & generated state
+xray-config.json
+vmess-link.txt
+test-client.json
+test-client-bad.json
+
+# Logs
+logs-*.txt
+/NONE
+
+# Downloaded binaries (run setup.ps1)
+xray/
+cloudflared.exe
+*.zip
+wintun.dll
