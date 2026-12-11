@@ -50,6 +50,7 @@ Ports are configurable if something is already using them:
 
 ```bash
 PORT=10100 SOCKS_PORT=11808 HTTP_PORT=11809 ./setup.sh   # only affects a fresh xray-config.json
+XRAY_TAG=v26.11.9 ./setup.sh                             # pin the Xray version if release detection fails
 ```
 
 `start.sh` prints something like:
@@ -151,6 +152,7 @@ tunnel is the only way in.
 | Was working, now dead | Quick tunnel restarted. Re-run start and re-import the new code. |
 | `xray`/`cloudflared` missing | Run `setup.ps1` / `setup.sh`. |
 | `curl: command not found` (Linux) | `sudo apt install curl unzip` (Debian/Ubuntu) or `sudo dnf install curl unzip` (Fedora). |
+| `curl: (22) ... error: 404` during `./setup.sh` | Release-tag detection failed (or the asset name changed). Pin the version to skip detection: `XRAY_TAG=v26.11.9 ./setup.sh`. |
 | `Permission denied` running `./start.sh` | `chmod +x *.sh`. |
 | `Text file busy` on Linux | A previous copy is still running: `./stop.sh`, then retry. |
 | Everything fails after ISP/network change | Restart to get a new hostname (same UUID). |

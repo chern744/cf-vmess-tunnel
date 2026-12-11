@@ -135,25 +135,53 @@ extract_zip() { # $1 = zip, $2 = dest dir
     fi
 }
 
+# Resolve the newest release tag.
+# Primary: follow the /releases/latest redirect (no API call, no rate limit).
+# Fallback: parse the API JSON. NOTE: the API returns *minified, single-line* JSON, so a
+# greedy 's/.*"([^"]+)".*/\1/' would grab some unrelated quoted string from the blob -
+# always bound the match with grep -o first.
+latest_xray_tag() {
+    local loc tag
+    loc=$(curl -fsSI 'https://github.com/XTLS/Xray-core/releases/latest' 2>/dev/null |
+          tr -d '\r' | awk 'tolower($1) == "location:" { print $2 }' | tail -n1)
+    tag=${loc##*/}
+    case "$tag" in
+        v[0-9]*) printf '%s\n' "$tag"; return 0 ;;
+    esac
+
+    tag=$(curl -fsSL -H 'User-Agent: setup-script' 2>/dev/null \
+          'https://api.github.com/repos/XTLS/Xray-core/releases/latest' |
+          grep -o '"tag_name": *"[^"]*"' | head -n1 |
+          sed -E 's/^"tag_name": *"([^"]*)"$/\1/')
+    case "$tag" in
+        v[0-9]*) printf '%s\n' "$tag"; return 0 ;;
+    esac
+    return 1
+}
+
 # --------------------------------------------------------------- xray ----
 if [ -x "$XRAY_BIN" ]; then
     say "Xray already present ($XRAY_BIN) - skipping."
 else
-    TAG=$(curl -fsSL -H 'User-Agent: setup-script' \
-        https://api.github.com/repos/XTLS/Xray-core/releases/latest |
-        grep -m1 '"tag_name"' | sed -E 's/.*"([^"]+)".*/\1/')
-    [ -n "${TAG:-}" ] || die 'Could not determine the latest Xray-core release.'
+    if [ -z "${XRAY_TAG:-}" ]; then
+        XRAY_TAG=$(latest_xray_tag) || die 'Could not determine the latest Xray-core release (network/API?). Rerun with XRAY_TAG=v26.11.9 to skip detection.'
+    fi
 
     TMP=$(mktemp -d)
     trap 'rm -rf "$TMP"' EXIT
-    say "Downloading Xray-core $TAG ($XRAY_ASSET)..."
-    curl -fsSL -o "$TMP/xray.zip" \
-        "https://github.com/XTLS/Xray-core/releases/download/$TAG/$XRAY_ASSET"
+    XRAY_URL="https://github.com/XTLS/Xray-core/releases/download/$XRAY_TAG/$XRAY_ASSET"
+    say "Downloading Xray-core $XRAY_TAG ($XRAY_ASSET)..."
+    curl -fsSL -o "$TMP/xray.zip" "$XRAY_URL" ||
+        die "Download failed (404 means the tag/asset name changed): $XRAY_URL"
+    # Guard against an HTML error page being saved as .zip
+    [ "$(head -c 2 "$TMP/xray.zip")" = 'PK' ] ||
+        die "Downloaded file is not a zip (proxy/HTML error page?): $XRAY_URL"
+
     mkdir -p "$(dirname "$XRAY_BIN")"
     extract_zip "$TMP/xray.zip" "$(dirname "$XRAY_BIN")"
     chmod +x "$XRAY_BIN" 2>/dev/null || true
     [ -x "$XRAY_BIN" ] || die "Xray was extracted but $XRAY_BIN is not executable."
-    ok 'Xray-core ready.'
+    ok "Xray-core $XRAY_TAG ready."
 fi
 
 # --------------------------------------------------------- cloudflared ----
